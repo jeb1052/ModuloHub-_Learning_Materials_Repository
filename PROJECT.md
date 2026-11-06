@@ -1,6 +1,6 @@
 # ModuloHub: Learning Materials Repository
 
-**Developer:** Jeb Avila (BSIT-3A) · **Users:** Instructor, Student
+**Developer:** Jeb Avila (BSIT-3A) · **Users:** Instructor, Student  
 **Final pull request deadline:** Friday, December 4
 
 ---
@@ -24,7 +24,7 @@ version.
 - Key feature: files visible only to students enrolled in the course, plus a download count per module so instructors see who hasn't opened it
 - Search or filter on the main list, with pagination once records pass 20
 
-**Main CRUD resources (minimum):** Courses, Modules, Downloads
+**Main CRUD resources (minimum):** Courses, Modules, Downloads  
 **Key feature beyond CRUD:** Files visible only to students enrolled in the course, plus a download count per module so instructors see who hasn't opened it
 
 ## Who can do what
