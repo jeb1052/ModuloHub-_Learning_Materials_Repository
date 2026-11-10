@@ -1,10 +1,9 @@
 ## My system: <# ModuloHub: Learning Materials Repository>
 
-**Developer:** <Jeb Y. Avila> (<BSIT-3A>)
+**Developer:** Jeb Y. Avila (BSIT-3A)
 
 ### The problem in my own words
 <!-- INSTRUCTION: 2 to 4 sentences: who has the problem, what goes wrong today, and what your system will fix. -->
-**ANSWER:**
 - The problem occurs when the instructors share modules through different group chats and online drives. This happens because they don't have a centralized repository which makes it difficult for students to find the correct and latest files, especially when older versions are still being circulated. As a result, students may miss important learning materials or use outdated files. To address this problem, ModuloHub will provide a centralized repository where instructors can post course materials and the enrolled students can always access the latest version.
 
 ### Roles
@@ -27,17 +26,17 @@
 - ModuloHub ensures that students can only download modules from courses that they are enrolled in and instructors can monitor download records to see which students have and have not downloaded. This is checked in PHP because each user has specific access rights that must be verified on the server and that is why frontend restrictions alone is not enough.
 
 ### Rules (who can do what)
-# Instrutors
-- <Can create and manage only their own courses and modules.>
-- <Can upload, replace, and delete modules belonging to their courses.>
-- <Can monitor students download for their courses.>
-- <Cannot modify another instructors courses or modules.>
+##### Instrutors
+- Can create and manage only their own courses and modules.
+- Can upload, replace, and delete modules belonging to their courses.
+- Can monitor students download for their courses.
+- Cannot modify another instructors courses or modules.
 
-# Students
-- <Can view courses they are enrolled in.>
-- <Can access and download modules from their enrolled courses.>
-- <Cannot upload, replace, or delete modules.>
-- <Cannot access materials from courses they are not enrolled in.>
+##### Students
+- Can view courses they are enrolled in.
+- Can access and download modules from their enrolled courses.
+- Cannot upload, replace, or delete modules.
+- Cannot access materials from courses they are not enrolled in.
 
 
 
