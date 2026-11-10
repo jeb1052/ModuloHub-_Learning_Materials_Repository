@@ -25,6 +25,7 @@
 <!-- 1 to 2 sentences: what the system computes or blocks, and why it has to be checked in PHP, not only in React. -->
 - ModuloHub ensures that students can only download modules from courses that they are enrolled in and instructors can monitor download records to see which students have and have not downloaded. This is checked in PHP because each user has specific access rights that must be verified on the server and that is why frontend restrictions alone is not enough.
 
+
 ### Rules (who can do what)
 ##### Instrutors
 - Can create and manage only their own courses and modules.
