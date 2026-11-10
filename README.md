@@ -55,12 +55,12 @@
 <!-- &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
 END NOTES:
 
-created: Nov. 11 2026 | 6:33pm
+created: Nov. 8 2026 | 6:33pm
 1. naa naka dapit sa Number 4
 2. sabta imong problem
 3. tiwasa ni unya gabie.
 
-continued: Nov. 11, 2026 | 9:27am
+continued: Nov. 10, 2026 | 9:27am
 HAHAHAHAHAHAH 
 
 
