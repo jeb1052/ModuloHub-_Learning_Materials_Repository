@@ -77,3 +77,5 @@ CREATE TABLE downloads (
   FOREIGN KEY (module_id)
     REFERENCES modules(module_id)
 )ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 19:05
