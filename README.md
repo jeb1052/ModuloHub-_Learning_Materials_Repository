@@ -15,11 +15,11 @@
 ### Resources (my database tables)
 | Resource | Fields |
 | --- | --- |
-| users | user_id, name, email, password, role |
-| enrollments | enrollment_id, student_id, course_id |
+| users | user_id, name, email, password_hash, role |
 | courses | course_id, course_name, description, instructor_id |
-| modules | module_id, course_id, title, week_number, file_path |
-| downloads | download_id, student_id, module_id, download_date |
+| enrollments | enrollment_id, student_id, course_id |
+| modules | module_id, course_id, title, week_number, file_path, uploaded_at|
+| downloads | download_id, student_id, module_id, downloaded_at |
 
 ### Key feature
 <!-- 1 to 2 sentences: what the system computes or blocks, and why it has to be checked in PHP, not only in React. -->
