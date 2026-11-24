@@ -1,7 +1,7 @@
--- -- Your tables and sample data.
--- -- The server imports this file into YOUR database whenever it changes
--- -- (that resets the tables, so keep your sample data in here).
--- -- Do NOT add CREATE DATABASE or USE lines; the server picks the database for you.
+-- Your tables and sample data.
+-- The server imports this file into YOUR database whenever it changes
+-- (that resets the tables, so keep your sample data in here).
+-- Do NOT add CREATE DATABASE or USE lines; the server picks the database for you.
 
 -- CREATE TABLE notes (
 --   id INT AUTO_INCREMENT PRIMARY KEY,
