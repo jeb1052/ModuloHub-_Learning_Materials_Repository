@@ -1,0 +1,36 @@
+$kind: http-request
+name: ""
+url: http://localhost/it304-3a-avila-jeb/api/auth.php
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \    \"email\":\"instructor@modulohub.test\",\r
+
+    \    \"password\":\"Instructor123!\"\r
+
+    }\r\n"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", function () {
+          pm.response.to.have.status(200);
+      });
+
+      pm.test("Response is valid JSON", function () {
+          pm.response.to.be.json;
+      });
+
+      pm.test("Response contains success flag", function () {
+          var jsonData = pm.response.json();
+          pm.expect(jsonData).to.have.property("success", true);
+      });
+
+      pm.test("Response contains user information", function () {
+          var jsonData = pm.response.json();
+          pm.expect(jsonData).to.have.property("user");
+          pm.expect(jsonData.user).to.have.property("email", "instructor@modulohub.test");
+      });
+    language: text/javascript
+order: 1000
