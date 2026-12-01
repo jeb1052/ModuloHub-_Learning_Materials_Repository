@@ -1,0 +1,11 @@
+// The top bar shows the current page and signed-in account; page-specific search lives beside its list.
+export default function Topbar({title,user,onLogout,notificationCount=0,onNotifications}) {
+  return <header className="topbar">
+    <div className="topbar-title"><span className="mobile-brand-mark">M</span><div><h1>{title}</h1><p>Keep your course modules in one place.</p></div></div>
+    <div className="topbar-actions">
+      {user.role==="student"&&<button className="notification-trigger" type="button" onClick={onNotifications} aria-label="Open notifications">♧{notificationCount>0&&<i className="notification-badge"/>}</button>}
+      <div className="topbar-user"><div className="avatar">{user.name?.[0]?.toUpperCase()||"U"}</div><span>{user.name}</span></div>
+      <button className="topbar-logout" onClick={onLogout}>Sign out</button>
+    </div>
+  </header>;
+}

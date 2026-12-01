@@ -1,6 +1,4 @@
-
 <?php
-
 declare(strict_types=1);
 
 require_once __DIR__ . '/_db.php';
@@ -8,541 +6,226 @@ require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/_rules.php';
 
 header('Content-Type: application/json; charset=utf-8');
-
 startSession();
+
+function validateModuleUpload(array $file): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        sendJson(['success' => false, 'message' => 'Choose a file and try again.'], 400);
+    }
+    if (($file['size'] ?? 0) > 15 * 1024 * 1024) {
+        sendJson(['success' => false, 'message' => 'Maximum file size is 15 MB.'], 400);
+    }
+
+    $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+    $allowed = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'zip', 'jpg', 'jpeg', 'png', 'gif', 'webp'];
+    if (!in_array($extension, $allowed, true)) {
+        sendJson(['success' => false, 'message' => 'Allowed files: PDF, Word, PowerPoint, Excel, TXT, ZIP, JPG, PNG, GIF, and WEBP.'], 400);
+    }
+
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+    $allowedMime = [
+        'pdf' => ['application/pdf'],
+        'doc' => ['application/msword', 'application/octet-stream'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip', 'application/octet-stream'],
+        'ppt' => ['application/vnd.ms-powerpoint', 'application/octet-stream'],
+        'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip', 'application/octet-stream'],
+        'xls' => ['application/vnd.ms-excel', 'application/octet-stream'],
+        'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip', 'application/octet-stream'],
+        'txt' => ['text/plain'],
+        'zip' => ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
+        'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'],
+        'gif' => ['image/gif'], 'webp' => ['image/webp'],
+    ];
+    if (!in_array($mime, $allowedMime[$extension], true)) {
+        sendJson(['success' => false, 'message' => 'File contents do not match the selected extension.'], 400);
+    }
+    return $extension;
+}
+
+function materialTitleFromFilename(string $filename): string
+{
+    // Keep the original extension in the displayed/downloaded material name.
+    $title = basename(str_replace('\\', '/', $filename));
+    $title = trim(preg_replace('/\s+/', ' ', $title) ?? '');
+    if ($title === '') {
+        sendJson(['success' => false, 'message' => 'The selected file must have a valid filename.'], 400);
+    }
+    if (function_exists('mb_substr')) {
+        return mb_substr($title, 0, 200);
+    }
+    return substr($title, 0, 200);
+}
+
+function saveModuleUpload(array $file, string $extension, int $moduleId): array
+{
+    $directory = __DIR__ . '/storage/modules/';
+    if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        sendJson(['success' => false, 'message' => 'Cannot create protected module storage.'], 500);
+    }
+
+    // A readable module ID and timestamp are used; no UUID or random hash is added.
+    $originalName = basename(str_replace('\\', '/', (string) $file['name']));
+    $safeOriginal = preg_replace('/[^\pL\pN._ -]/u', '_', $originalName) ?: ('material.' . $extension);
+    // Keep a readable original filename after the module prefix; this avoids UUID-style names.
+    $storedName = 'module-' . $moduleId . '-' . date('YmdHis') . '-' . substr((string) hrtime(true), -8) . '-' . $safeOriginal;
+    $absolutePath = $directory . $storedName;
+    if (!move_uploaded_file($file['tmp_name'], $absolutePath)) {
+        sendJson(['success' => false, 'message' => 'Could not save the uploaded file.'], 500);
+    }
+    return ['relative_path' => 'storage/modules/' . $storedName, 'absolute_path' => $absolutePath];
+}
 
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
-    // Retrieve modules. // --------------------------------------------------------------------------
     $user = requireLogin();
-
     $pagination = getPagination();
-
-    $page = $pagination['page'];
-    $limit = $pagination['limit'];
-    $offset = $pagination['offset'];
-
-    $courseId = $_GET['course_id'] ?? null;
-
-    if ($courseId !== null && !isPositiveInteger($courseId)) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid course ID.'
-        ], 400);
-    }
-
+    $courseId = isset($_GET['course_id']) && $_GET['course_id'] !== '' ? (int) $_GET['course_id'] : null;
+    $search = trim((string) ($_GET['search'] ?? ''));
+    $sort = (string) ($_GET['sort'] ?? 'newest');
+    $moduleOrder = $sort === 'oldest' ? 'COALESCE(m.updated_at,m.uploaded_at) ASC,m.module_id ASC' : ($sort === 'name' ? 'm.title ASC' : ($sort === 'week' ? 'm.week_number ASC,m.module_id DESC' : 'COALESCE(m.updated_at,m.uploaded_at) DESC,m.module_id DESC'));
     try {
         $pdo = getDB();
-
-        if ($user['role'] === 'instructor') {
-
-            $sql = '
-                SELECT
-                    m.module_id,
-                    m.course_id,
-                    c.course_name,
-                    m.title,
-                    m.week_number,
-                    m.uploaded_at
-                FROM modules m
-                INNER JOIN courses c
-                    ON m.course_id = c.course_id
-                WHERE c.instructor_id = ?
-            ';
-
-            $params = [$user['user_id']];
-
-        } else {
-
-            $sql = '
-                SELECT
-                    m.module_id,
-                    m.course_id,
-                    c.course_name,
-                    m.title,
-                    m.week_number,
-                    m.uploaded_at
-                FROM modules m
-                INNER JOIN courses c
-                    ON m.course_id = c.course_id
-                INNER JOIN enrollments e
-                    ON c.course_id = e.course_id
-                WHERE e.student_id = ?
-            ';
-
-            $params = [$user['user_id']];
+        $where = $user['role'] === 'instructor' ? 'c.instructor_id = ?' : 'e.student_id = ?';
+        $params = [(int) $user['user_id']];
+        $join = $user['role'] === 'student' ? ' INNER JOIN enrollments e ON e.course_id = c.course_id' : '';
+        if ($courseId !== null) { $where .= ' AND m.course_id = ?'; $params[] = $courseId; }
+        if ($search !== '') {
+            $where .= ' AND (m.title LIKE ? OR c.course_name LIKE ? OR c.course_code LIKE ?)';
+            $like = '%' . $search . '%'; array_push($params, $like, $like, $like);
         }
-
-        if ($courseId !== null) {
-            $sql .= ' AND m.course_id = ?';
-            $params[] = (int) $courseId;
-        }
-
-        $sql .= '
-            ORDER BY m.week_number ASC, m.module_id DESC
-            LIMIT ? OFFSET ?
-        ';
-
+        $count = $pdo->prepare('SELECT COUNT(*) FROM modules m INNER JOIN courses c ON c.course_id=m.course_id' . $join . ' WHERE ' . $where);
+        $count->execute($params);
+        $total = (int) $count->fetchColumn();
+        $sql = 'SELECT m.module_id,m.course_id,c.course_name,c.course_code,m.title,m.previous_title,m.week_number,LOWER(SUBSTRING_INDEX(m.file_path, CHAR(46), -1)) AS file_extension,'
+            . 'DATE_FORMAT(m.uploaded_at, "%Y-%m-%d | %H:%i:%s") AS uploaded_at,'
+            . 'DATE_FORMAT(m.updated_at, "%Y-%m-%d | %H:%i:%s") AS updated_at, '
+            . '(SELECT COUNT(*) FROM downloads d WHERE d.module_id=m.module_id) AS download_count, '
+            . ($user['role'] === 'student' ? '(SELECT COUNT(*) FROM downloads sd WHERE sd.module_id=m.module_id AND sd.student_id=' . (int)$user['user_id'] . ') > 0 AS has_downloaded ' : '0 AS has_downloaded ')
+            . 'FROM modules m INNER JOIN courses c ON c.course_id=m.course_id' . $join
+            . ' WHERE ' . $where . ' ORDER BY ' . $moduleOrder . ' LIMIT ? OFFSET ?';
         $stmt = $pdo->prepare($sql);
-
-        foreach ($params as $index => $value) {
-            $stmt->bindValue(
-                $index + 1,
-                $value,
-                PDO::PARAM_INT
-            );
-        }
-
-        $stmt->bindValue(
-            count($params) + 1,
-            $limit,
-            PDO::PARAM_INT
-        );
-
-        $stmt->bindValue(
-            count($params) + 2,
-            $offset,
-            PDO::PARAM_INT
-        );
-
+        foreach ($params as $i => $value) $stmt->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        $stmt->bindValue(count($params) + 1, $pagination['limit'], PDO::PARAM_INT);
+        $stmt->bindValue(count($params) + 2, $pagination['offset'], PDO::PARAM_INT);
         $stmt->execute();
-
-        $modules = $stmt->fetchAll();
-
-        sendJson([
-            'success' => true,
-            'message' => 'Modules retrieved successfully.',
-            'pagination' => [
-                'page' => $page,
-                'limit' => $limit
-            ],
-            'modules' => $modules
-        ], 200);
-
+        sendJson(['success'=>true,'modules'=>$stmt->fetchAll(),'pagination'=>['page'=>$pagination['page'],'limit'=>$pagination['limit'],'total'=>$total,'total_pages'=>(int)ceil($total/$pagination['limit'])]]);
     } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to retrieve modules.'
-        ], 500);
+        sendJson(['success'=>false,'message'=>'Could not load learning materials.'],500);
     }
-
-} elseif ($method === 'POST') {
-    // Upload a module. // --------------------------------------------------------------------------
-    $user = requireRole('instructor');
-
-    // Validate ordinary form fields.
-    requireFields($_POST, ['course_id', 'title', 'week_number']);
-
-    if (!isPositiveInteger($_POST['course_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid course ID.'
-        ], 400);
-    }
-
-    if (!isPositiveInteger($_POST['week_number'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Week number must be a positive integer.'
-        ], 400);
-    }
-
-    if (!is_string($_POST['title'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Module title must be text.'
-        ], 400);
-    }
-
-    $courseId = (int) $_POST['course_id'];
-    $weekNumber = (int) $_POST['week_number'];
-    $title = trim($_POST['title']);
-
-    if (!isValidLength($title, 1, 200)) {
-        sendJson([
-            'success' => false,
-            'message' => 'Module title must be between 1 and 200 characters.'
-        ], 400);
-    }
-
-    // Check whether a file was uploaded.
-    if (!isset($_FILES['file'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Please select a file to upload.'
-        ], 400);
-    }
-
-    $file = $_FILES['file'];
-
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        sendJson([
-            'success' => false,
-            'message' => 'File upload failed.',
-            'upload_error' => $file['error']
-        ], 400);
-    }
-
-    // Set the maximum file size to 10 MB.
-    $maxFileSize = 10 * 1024 * 1024;
-
-    if ($file['size'] > $maxFileSize) {
-        sendJson([
-            'success' => false,
-            'message' => 'File size must not exceed 10 MB.'
-        ], 400);
-    }
-
-    // Allowed extensions and their MIME types.
-    $allowedTypes = [
-        'pdf' => ['application/pdf'],
-        'doc' => ['application/msword'],
-        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-        'ppt' => ['application/vnd.ms-powerpoint'],
-        'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
-        'xls' => ['application/vnd.ms-excel'],
-        'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-        'txt' => ['text/plain'],
-        'zip' => ['application/zip', 'application/x-zip-compressed']
-    ];
-
-    $originalName = $file['name'];
-    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-
-    if (!isset($allowedTypes[$extension])) {
-        sendJson([
-            'success' => false,
-            'message' => 'File type is not allowed.'
-        ], 400);
-    }
-
-    // Detect the actual file MIME type.
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mimeType = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
-
-    if (!in_array($mimeType, $allowedTypes[$extension], true)) {
-        sendJson([
-            'success' => false,
-            'message' => 'File content does not match its extension.'
-        ], 400);
-    }
-
-    try {
-        $pdo = getDB();
-
-        // Verify that the course belongs to this instructor.
-        $courseStmt = $pdo->prepare(
-            'SELECT course_id
-             FROM courses
-             WHERE course_id = ? AND instructor_id = ?'
-        );
-
-        $courseStmt->execute([
-            $courseId,
-            $user['user_id']
-        ]);
-
-        if (!$courseStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Course not found.'
-            ], 404);
-        }
-
-        // Prepare the protected storage directory.
-        $uploadDirectory = __DIR__ . '/storage/modules/';
-
-        if (!is_dir($uploadDirectory) || !is_writable($uploadDirectory)) {
-            sendJson([
-                'success' => false,
-                'message' => 'Module storage directory is unavailable.'
-            ], 500);
-        }
-
-        // Generate a unique server-side filename.
-        $storedFileName = bin2hex(random_bytes(16)) . '.' . $extension;
-
-        $destination = $uploadDirectory . $storedFileName;
-
-        // Move the uploaded file into protected storage.
-        if (!move_uploaded_file($file['tmp_name'], $destination)) {
-            sendJson([
-                'success' => false,
-                'message' => 'Unable to save uploaded file.'
-            ], 500);
-        }
-
-        // Store the relative file path in the database.
-        $filePath = 'storage/modules/' . $storedFileName;
-
-        try {
-            $stmt = $pdo->prepare(
-                'INSERT INTO modules
-                    (course_id, title, week_number, file_path)
-                 VALUES (?, ?, ?, ?)'
-            );
-
-            $stmt->execute([
-                $courseId,
-                $title,
-                $weekNumber,
-                $filePath
-            ]);
-
-            $moduleId = (int) $pdo->lastInsertId();
-
-        } catch (Throwable $e) {
-            // Remove the file if the database insert fails.
-            if (is_file($destination)) {
-                unlink($destination);
-            }
-
-            throw $e;
-        }
-
-        sendJson([
-            'success' => true,
-            'message' => 'Module uploaded successfully.',
-            'module' => [
-                'module_id' => $moduleId,
-                'course_id' => $courseId,
-                'title' => $title,
-                'week_number' => $weekNumber
-            ]
-        ], 201);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to upload module.'
-        ], 500);
-    }
-
-} elseif ($method === 'PUT') {
-    // Update module information. // --------------------------------------------------------------------------
-    $user = requireRole('instructor');
-
-    $input = getJsonInput();
-
-    requireFields($input, [
-        'module_id',
-        'course_id',
-        'title',
-        'week_number'
-    ]);
-
-    if (!isPositiveInteger($input['module_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid module ID.'
-        ], 400);
-    }
-
-    if (!isPositiveInteger($input['course_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid course ID.'
-        ], 400);
-    }
-
-    if (!isPositiveInteger($input['week_number'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Week number must be a positive integer.'
-        ], 400);
-    }
-
-    if (!is_string($input['title'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Module title must be text.'
-        ], 400);
-    }
-
-    $moduleId = (int) $input['module_id'];
-    $courseId = (int) $input['course_id'];
-    $weekNumber = (int) $input['week_number'];
-    $title = trim($input['title']);
-
-    if (!isValidLength($title, 1, 200)) {
-        sendJson([
-            'success' => false,
-            'message' => 'Module title must be between 1 and 200 characters.'
-        ], 400);
-    }
-
-    try {
-        $pdo = getDB();
-
-        // Verify that the module belongs to this instructor.
-        $moduleStmt = $pdo->prepare(
-            'SELECT m.module_id
-             FROM modules m
-             INNER JOIN courses c
-                ON m.course_id = c.course_id
-             WHERE m.module_id = ?
-             AND c.instructor_id = ?'
-        );
-
-        $moduleStmt->execute([
-            $moduleId,
-            $user['user_id']
-        ]);
-
-        if (!$moduleStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Module not found.'
-            ], 404);
-        }
-
-        // Verify that the destination course belongs to this instructor.
-        $courseStmt = $pdo->prepare(
-            'SELECT course_id
-             FROM courses
-             WHERE course_id = ? AND instructor_id = ?'
-        );
-
-        $courseStmt->execute([
-            $courseId,
-            $user['user_id']
-        ]);
-
-        if (!$courseStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Course not found.'
-            ], 404);
-        }
-
-        // Update the module information.
-        $stmt = $pdo->prepare(
-            'UPDATE modules
-             SET course_id = ?, title = ?, week_number = ?
-             WHERE module_id = ?'
-        );
-
-        $stmt->execute([
-            $courseId,
-            $title,
-            $weekNumber,
-            $moduleId
-        ]);
-
-        sendJson([
-            'success' => true,
-            'message' => 'Module updated successfully.',
-            'module' => [
-                'module_id' => $moduleId,
-                'course_id' => $courseId,
-                'title' => $title,
-                'week_number' => $weekNumber
-            ]
-        ], 200);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to update module.'
-        ], 500);
-    }
-
-} elseif ($method === 'DELETE') {
-    // Delete a module. // --------------------------------------------------------------------------
-    $user = requireRole('instructor');
-
-    $input = getJsonInput();
-
-    requireFields($input, ['module_id']);
-
-    if (!isPositiveInteger($input['module_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid module ID.'
-        ], 400);
-    }
-
-    $moduleId = (int) $input['module_id'];
-
-    try {
-        $pdo = getDB();
-
-        // Find the module and verify ownership.
-        $checkStmt = $pdo->prepare(
-            'SELECT m.module_id, m.file_path
-             FROM modules m
-             INNER JOIN courses c
-                ON m.course_id = c.course_id
-             WHERE m.module_id = ?
-             AND c.instructor_id = ?'
-        );
-
-        $checkStmt->execute([
-            $moduleId,
-            $user['user_id']
-        ]);
-
-        $module = $checkStmt->fetch();
-
-        if (!$module) {
-            sendJson([
-                'success' => false,
-                'message' => 'Module not found.'
-            ], 404);
-        }
-
-        // Delete the module record.
-        $stmt = $pdo->prepare(
-            'DELETE FROM modules
-             WHERE module_id = ?'
-        );
-
-        $stmt->execute([$moduleId]);
-
-        // Delete the physical file.
-        $filePath = __DIR__ . '/' . $module['file_path'];
-
-        if (is_file($filePath)) {
-            if (!unlink($filePath)) {
-                error_log(
-                    'Unable to delete module file: ' . $filePath
-                );
-            }
-        }
-
-        sendJson([
-            'success' => true,
-            'message' => 'Module deleted successfully.'
-        ], 200);
-
-    } catch (PDOException $e) {
-        if ($e->getCode() === '23000') {
-            sendJson([
-                'success' => false,
-                'message' => 'Cannot delete this module because related download records exist.'
-            ], 409);
-        }
-
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to delete module.'
-        ], 500);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to delete module.'
-        ], 500);
-    }
-
-} else {
-
-    header('Allow: GET, POST, PUT, DELETE');
-
-    sendJson([
-        'success' => false,
-        'message' => 'Method not allowed.'
-    ], 405);
 }
+
+if ($method === 'POST') {
+    $user = requireRole('instructor');
+    $action = $_POST['action'] ?? 'create';
+    $moduleId = (int) ($_POST['module_id'] ?? 0);
+    $courseId = (int) ($_POST['course_id'] ?? 0);
+    $weekNumber = (int) ($_POST['week_number'] ?? 0);
+    if (!isPositiveInteger($courseId) || !isPositiveInteger($weekNumber)) sendJson(['success'=>false,'message'=>'Choose a course and enter a valid week number.'],400);
+    if (!isset($_FILES['files']) && !isset($_FILES['file'])) sendJson(['success'=>false,'message'=>'Select at least one material file.'],400);
+    try {
+        $pdo = getDB();
+        $courseCheck = $pdo->prepare('SELECT course_id FROM courses WHERE course_id=? AND instructor_id=?');
+        $courseCheck->execute([$courseId,$user['user_id']]);
+        if (!$courseCheck->fetch()) sendJson(['success'=>false,'message'=>'Course not found.'],404);
+
+        // Convert PHP's multi-file upload arrays into one file record per selected file.
+        $uploads = [];
+        if (isset($_FILES['files'])) {
+            $batch = $_FILES['files'];
+            foreach ($batch['name'] as $i => $name) {
+                $uploads[] = ['name'=>$name,'type'=>$batch['type'][$i],'tmp_name'=>$batch['tmp_name'][$i],'error'=>$batch['error'][$i],'size'=>$batch['size'][$i]];
+            }
+        } else {
+            $uploads[] = $_FILES['file'];
+        }
+        if ($action === 'replace' && count($uploads) !== 1) sendJson(['success'=>false,'message'=>'Replace one material at a time.'],400);
+        // Validate every selected file before saving any of them, so a bad file is caught early.
+        $extensions = [];
+        foreach ($uploads as $file) $extensions[] = validateModuleUpload($file);
+
+        $created = [];
+        foreach ($uploads as $uploadIndex => $file) {
+            $extension = $extensions[$uploadIndex];
+            $title = materialTitleFromFilename((string)$file['name']);
+            if ($action === 'replace') {
+                $oldCheck = $pdo->prepare('SELECT m.file_path, m.title AS old_title FROM modules m JOIN courses c ON c.course_id=m.course_id WHERE m.module_id=? AND m.course_id=? AND c.instructor_id=?');
+                $oldCheck->execute([$moduleId,$courseId,$user['user_id']]);
+                $old = $oldCheck->fetch();
+                if (!$old) sendJson(['success'=>false,'message'=>'Material not found.'],404);
+                $newFile = saveModuleUpload($file,$extension,$moduleId);
+                try {
+                    $pdo->beginTransaction();
+                    $update = $pdo->prepare('UPDATE modules SET previous_title=title,title=?,week_number=?,file_path=?,updated_at=CURRENT_TIMESTAMP WHERE module_id=?');
+                    $update->execute([$title,$weekNumber,$newFile['relative_path'],$moduleId]);
+                    // Notify enrolled students only; no instructor notification records are created.
+                    $oldTitle = (string) $old['old_title'];
+                    $message = '"' . $oldTitle . '" has been updated to "' . $title . '". Download the latest version.';
+                    $notify = $pdo->prepare('INSERT INTO notifications(user_id,module_id,course_id,message,old_title,new_title,is_read) SELECT e.student_id,?,?,?,?,?,0 FROM enrollments e WHERE e.course_id=?');
+                    $notify->execute([$moduleId,$courseId,$message,$oldTitle,$title,$courseId]);
+                    $pdo->commit();
+                    $oldPath = __DIR__.'/'.$old['file_path'];
+                    if (is_file($oldPath)) @unlink($oldPath);
+                    $created[] = ['module_id'=>$moduleId,'title'=>$title];
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    @unlink($newFile['absolute_path']);
+                    throw $e;
+                }
+                continue;
+            }
+            if ($action !== 'create') sendJson(['success'=>false,'message'=>'Unknown upload action.'],400);
+            $pdo->beginTransaction();
+            try {
+                $insert = $pdo->prepare('INSERT INTO modules(course_id,title,week_number,file_path) VALUES(?,?,?,?)');
+                $insert->execute([$courseId,$title,$weekNumber,'pending']);
+                $newId = (int)$pdo->lastInsertId();
+                $newFile = saveModuleUpload($file,$extension,$newId);
+                $pdo->prepare('UPDATE modules SET file_path=? WHERE module_id=?')->execute([$newFile['relative_path'],$newId]);
+                $pdo->commit();
+                $created[] = ['module_id'=>$newId,'title'=>$title];
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                if (isset($newFile['absolute_path']) && is_file($newFile['absolute_path'])) @unlink($newFile['absolute_path']);
+                throw $e;
+            }
+        }
+        sendJson(['success'=>true,'message'=>$action==='replace'?'File replaced. Enrolled students have been notified.':count($created).' material file(s) uploaded successfully.','materials'=>$created],$action==='replace'?200:201);
+    } catch (Throwable $e) {
+        sendJson(['success'=>false,'message'=>'The upload could not be completed. Check the file type, size, and PHP upload limits.'],500);
+    }
+}
+
+if ($method === 'PUT') {
+    $user = requireRole('instructor');
+    $input = getJsonInput();
+    requireFields($input,['module_id','week_number']);
+    $moduleId=(int)$input['module_id']; $week=(int)$input['week_number'];
+    if (!isPositiveInteger($moduleId) || !isPositiveInteger($week)) sendJson(['success'=>false,'message'=>'Enter a valid week number.'],400);
+    try {
+        $stmt=getDB()->prepare('UPDATE modules m INNER JOIN courses c ON c.course_id=m.course_id SET m.week_number=? WHERE m.module_id=? AND c.instructor_id=?');
+        $stmt->execute([$week,$moduleId,$user['user_id']]);
+        if ($stmt->rowCount()===0) {
+            $check=getDB()->prepare('SELECT m.module_id FROM modules m JOIN courses c ON c.course_id=m.course_id WHERE m.module_id=? AND c.instructor_id=?');
+            $check->execute([$moduleId,$user['user_id']]); if (!$check->fetch()) sendJson(['success'=>false,'message'=>'Material not found.'],404);
+        }
+        sendJson(['success'=>true,'message'=>'Week number updated.']);
+    } catch(Throwable $e) { sendJson(['success'=>false,'message'=>'Could not update material.'],500); }
+}
+
+if ($method === 'DELETE') {
+    $user=requireRole('instructor'); $input=getJsonInput(); requireFields($input,['module_id']); $moduleId=(int)$input['module_id'];
+    try {
+        $pdo=getDB(); $find=$pdo->prepare('SELECT m.file_path FROM modules m JOIN courses c ON c.course_id=m.course_id WHERE m.module_id=? AND c.instructor_id=?');
+        $find->execute([$moduleId,$user['user_id']]); $module=$find->fetch();
+        if (!$module) sendJson(['success'=>false,'message'=>'Material not found.'],404);
+        $delete=$pdo->prepare('DELETE FROM modules WHERE module_id=?'); $delete->execute([$moduleId]);
+        $path=__DIR__.'/'.$module['file_path']; if (is_file($path)) @unlink($path);
+        sendJson(['success'=>true,'message'=>'Material deleted.']);
+    } catch(Throwable $e) { sendJson(['success'=>false,'message'=>'Could not delete this material.'],409); }
+}
+header('Allow: GET, POST, PUT, DELETE');
+sendJson(['success'=>false,'message'=>'Method not allowed.'],405);

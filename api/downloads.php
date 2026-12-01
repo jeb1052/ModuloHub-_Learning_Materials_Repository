@@ -1,291 +1,76 @@
 <?php
-
 declare(strict_types=1);
-
 require_once __DIR__ . '/_db.php';
 require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/_rules.php';
-
 header('Content-Type: application/json; charset=utf-8');
-
 startSession();
+$user=requireLogin();
 
-$method = $_SERVER['REQUEST_METHOD'];
-
-if ($method === 'GET') {
-    // Retrieve download history or download a file.
-
-    $user = requireLogin();
-
-    $moduleId = $_GET['module_id'] ?? null;
-
-    // If module_id is provided, process a file download.
-    if ($moduleId !== null) {
-
-        if (!isPositiveInteger($moduleId)) {
-            sendJson([
-                'success' => false,
-                'message' => 'Invalid module ID.'
-            ], 400);
-        }
-
-        $moduleId = (int) $moduleId;
-
-        try {
-            $pdo = getDB();
-
-            // Retrieve the module and its course owner.
-            $stmt = $pdo->prepare(
-                'SELECT
-                    m.module_id,
-                    m.title,
-                    m.file_path,
-                    c.course_id,
-                    c.instructor_id
-                 FROM modules m
-                 INNER JOIN courses c
-                    ON m.course_id = c.course_id
-                 WHERE m.module_id = ?'
-            );
-
-            $stmt->execute([$moduleId]);
-
-            $module = $stmt->fetch();
-
-            if (!$module) {
-                sendJson([
-                    'success' => false,
-                    'message' => 'Module not found.'
-                ], 404);
-            }
-
-            // Check whether the user is allowed to access this module.
-            if ($user['role'] === 'student') {
-
-                $accessStmt = $pdo->prepare(
-                    'SELECT enrollment_id
-                     FROM enrollments
-                     WHERE student_id = ? AND course_id = ?'
-                );
-
-                $accessStmt->execute([
-                    $user['user_id'],
-                    $module['course_id']
-                ]);
-
-                if (!$accessStmt->fetch()) {
-                    sendJson([
-                        'success' => false,
-                        'message' => 'You are not enrolled in this course.'
-                    ], 403);
-                }
-
-            } elseif ($user['role'] === 'instructor') {
-
-                if ((int) $module['instructor_id'] !== (int) $user['user_id']) {
-                    sendJson([
-                        'success' => false,
-                        'message' => 'You do not have permission to access this module.'
-                    ], 403);
-                }
-
-            } else {
-                sendJson([
-                    'success' => false,
-                    'message' => 'You do not have permission to access this module.'
-                ], 403);
-            }
-
-            // Resolve and verify the stored file location.
-            $storageDirectory = realpath(
-                __DIR__ . '/storage/modules'
-            );
-
-            $filePath = realpath(
-                __DIR__ . '/' . $module['file_path']
-            );
-
-            if (
-                $storageDirectory === false ||
-                $filePath === false ||
-                !is_file($filePath) ||
-                !is_readable($filePath) ||
-                !str_starts_with(
-                    $filePath,
-                    $storageDirectory . DIRECTORY_SEPARATOR
-                )
-            ) {
-                sendJson([
-                    'success' => false,
-                    'message' => 'Module file is unavailable.'
-                ], 404);
-            }
-
-            // Record the download only when the requester is a student.
-            if ($user['role'] === 'student') {
-
-                $downloadStmt = $pdo->prepare(
-                    'INSERT INTO downloads (student_id, module_id)
-                     VALUES (?, ?)'
-                );
-
-                $downloadStmt->execute([
-                    $user['user_id'],
-                    $moduleId
-                ]);
-            }
-
-            // Detect the actual file MIME type.
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mimeType = finfo_file($finfo, $filePath);
-            finfo_close($finfo);
-
-            if ($mimeType === false) {
-                $mimeType = 'application/octet-stream';
-            }
-
-            // Prepare the filename shown to the user.
-            $extension = strtolower(
-                pathinfo($filePath, PATHINFO_EXTENSION)
-            );
-
-            $downloadName = $module['title'] . '.' . $extension;
-
-            // Send the file instead of a JSON response.
-            header_remove('Content-Type');
-
-            header('Content-Type: ' . $mimeType);
-
-            header(
-                "Content-Disposition: attachment; filename*=UTF-8''"
-                . rawurlencode($downloadName)
-            );
-
-            header('Content-Length: ' . filesize($filePath));
-            header('X-Content-Type-Options: nosniff');
-
-            while (ob_get_level() > 0) {
-                ob_end_clean();
-            }
-
-            readfile($filePath);
-            exit;
-
-        } catch (Throwable $e) {
-            sendJson([
-                'success' => false,
-                'message' => 'Failed to download module.'
-            ], 500);
-        }
-    }
-
-    // If module_id is absent, retrieve download history or statistics.
-    $pagination = getPagination();
-
-    $page = $pagination['page'];
-    $limit = $pagination['limit'];
-    $offset = $pagination['offset'];
-
+if ($_SERVER['REQUEST_METHOD']==='GET' && isset($_GET['module_id'])) {
+    $moduleId=(int)$_GET['module_id'];
+    if(!isPositiveInteger($moduleId)) sendJson(['success'=>false,'message'=>'Invalid material ID.'],400);
     try {
-        $pdo = getDB();
-
-        if ($user['role'] === 'instructor') {
-
-            $sql = '
-                SELECT
-                    m.module_id,
-                    m.title,
-                    m.week_number,
-                    c.course_id,
-                    c.course_name,
-                    COUNT(d.download_id) AS download_count
-                FROM modules m
-                INNER JOIN courses c
-                    ON m.course_id = c.course_id
-                LEFT JOIN downloads d
-                    ON m.module_id = d.module_id
-                WHERE c.instructor_id = ?
-                GROUP BY
-                    m.module_id,
-                    m.title,
-                    m.week_number,
-                    c.course_id,
-                    c.course_name
-                ORDER BY download_count DESC
-                LIMIT ? OFFSET ?
-            ';
-
-            $stmt = $pdo->prepare($sql);
-
-            $stmt->bindValue(1, $user['user_id'], PDO::PARAM_INT);
-            $stmt->bindValue(2, $limit, PDO::PARAM_INT);
-            $stmt->bindValue(3, $offset, PDO::PARAM_INT);
-
-        } elseif ($user['role'] === 'student') {
-
-            $sql = '
-                SELECT
-                    d.download_id,
-                    d.module_id,
-                    m.title,
-                    m.week_number,
-                    c.course_name,
-                    DATE_FORMAT(
-                        d.downloaded_at,
-                        "%Y-%m-%d | %H:%i:%s"
-                    ) AS downloaded_at
-                FROM downloads d
-                INNER JOIN modules m
-                    ON d.module_id = m.module_id
-                INNER JOIN courses c
-                    ON m.course_id = c.course_id
-                WHERE d.student_id = ?
-                ORDER BY d.downloaded_at DESC
-                LIMIT ? OFFSET ?
-            ';
-
-
-            $stmt = $pdo->prepare($sql);
-
-            $stmt->bindValue(1, $user['user_id'], PDO::PARAM_INT);
-            $stmt->bindValue(2, $limit, PDO::PARAM_INT);
-            $stmt->bindValue(3, $offset, PDO::PARAM_INT);
-
-        } else {
-            sendJson([
-                'success' => false,
-                'message' => 'Invalid user role.'
-            ], 403);
+        $pdo=getDB();
+        $stmt=$pdo->prepare('SELECT m.module_id,m.title,m.file_path,c.course_id,c.instructor_id FROM modules m JOIN courses c ON c.course_id=m.course_id WHERE m.module_id=?');
+        $stmt->execute([$moduleId]); $module=$stmt->fetch();
+        if(!$module) sendJson(['success'=>false,'message'=>'Material not found.'],404);
+        if($user['role']==='student') {
+            $access=$pdo->prepare('SELECT enrollment_id FROM enrollments WHERE student_id=? AND course_id=?');
+            $access->execute([$user['user_id'],$module['course_id']]);
+            if(!$access->fetch()) sendJson(['success'=>false,'message'=>'You are not enrolled in this course.'],403);
+        } elseif((int)$module['instructor_id']!==(int)$user['user_id']) sendJson(['success'=>false,'message'=>'You cannot access this file.'],403);
+        $storage=realpath(__DIR__.'/storage/modules'); $absolute=realpath(__DIR__.'/'.$module['file_path']);
+        if(!$storage||!$absolute||!str_starts_with($absolute,$storage.DIRECTORY_SEPARATOR)||!is_file($absolute)) sendJson(['success'=>false,'message'=>'Stored file is missing.'],404);
+        if($user['role']==='student') {
+            // Snapshot the filename at download time; later replacements must not rewrite history.
+            $record=$pdo->prepare('INSERT INTO downloads(student_id,module_id,downloaded_filename) VALUES(?,?,?)');
+            $record->execute([$user['user_id'],$moduleId,$module['title']]);
         }
-
-        $stmt->execute();
-
-        $downloads = $stmt->fetchAll();
-
-        sendJson([
-            'success' => true,
-            'message' => 'Download records retrieved successfully.',
-            'pagination' => [
-                'page' => $page,
-                'limit' => $limit
-            ],
-            'downloads' => $downloads
-        ], 200);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to retrieve download records.'
-        ], 500);
-    }
-
-
-} else {
-
-    header('Allow: GET');
-
-    sendJson([
-        'success' => false,
-        'message' => 'Method not allowed.'
-    ], 405);
+        $ext=pathinfo($absolute,PATHINFO_EXTENSION);
+        $downloadName=basename(str_replace('\\','/',(string)$module['title']));
+        $downloadName=preg_replace('/[^\pL\pN._ -]/u','_',$downloadName) ?: 'material';
+        if($ext && strtolower(pathinfo($downloadName,PATHINFO_EXTENSION))!==strtolower($ext)) $downloadName.='.'.$ext;
+        header('Content-Type: application/octet-stream');
+        header('Content-Length: '.filesize($absolute));
+        header("Content-Disposition: attachment; filename*=UTF-8''".rawurlencode($downloadName));
+        readfile($absolute); exit;
+    } catch(Throwable $e) { sendJson(['success'=>false,'message'=>'Download failed.'],500); }
 }
+
+if($_SERVER['REQUEST_METHOD']==='GET') {
+    $pagination=getPagination();
+    $courseId=isset($_GET['course_id'])&&$_GET['course_id']!==''?(int)$_GET['course_id']:0;
+    $studentId=isset($_GET['student_id'])&&$_GET['student_id']!==''?(int)$_GET['student_id']:0;
+    $search=trim((string)($_GET['search']??''));
+    $sort=(string)($_GET['sort']??'newest');
+    $orderBy=$sort==='oldest'?'d.downloaded_at ASC':($sort==='material'?'COALESCE(d.downloaded_filename,m.title) ASC':'d.downloaded_at DESC');
+    try {
+        $pdo=getDB();
+        if($user['role']==='instructor') {
+            $where='c.instructor_id=? AND EXISTS (SELECT 1 FROM enrollments en WHERE en.course_id=c.course_id AND en.student_id=d.student_id)'; $params=[(int)$user['user_id']];
+            if($studentId>0 && $courseId===0) sendJson(['success'=>false,'message'=>'Choose a course before filtering by student.'],400);
+            if($courseId>0) { $where.=' AND c.course_id=?'; $params[]=$courseId; }
+            if($studentId>0) { $where.=' AND d.student_id=?'; $params[]=$studentId; }
+            if($search!==''){ $where.=' AND (u.name LIKE ? OR u.student_number LIKE ? OR COALESCE(d.downloaded_filename,m.title) LIKE ? OR c.course_name LIKE ?)'; $like='%'.$search.'%'; array_push($params,$like,$like,$like,$like); }
+            $count=$pdo->prepare('SELECT COUNT(*) FROM downloads d JOIN users u ON u.user_id=d.student_id JOIN modules m ON m.module_id=d.module_id JOIN courses c ON c.course_id=m.course_id WHERE '.$where);
+            $count->execute($params); $total=(int)$count->fetchColumn();
+            $sql='SELECT d.download_id,d.module_id,d.student_id,u.name AS student_name,u.student_number,u.email,COALESCE(d.downloaded_filename,m.title) AS title,m.title AS current_title,(COALESCE(d.downloaded_filename,m.title)<>m.title) AS is_older_version,m.week_number,c.course_id,c.course_code,c.course_name,DATE_FORMAT(d.downloaded_at,"%Y-%m-%d | %H:%i:%s") AS downloaded_at FROM downloads d JOIN users u ON u.user_id=d.student_id JOIN modules m ON m.module_id=d.module_id JOIN courses c ON c.course_id=m.course_id WHERE '.$where.' ORDER BY '.$orderBy.' LIMIT ? OFFSET ?';
+            $stmt=$pdo->prepare($sql);
+            foreach($params as $i=>$v) $stmt->bindValue($i+1,$v,is_int($v)?PDO::PARAM_INT:PDO::PARAM_STR);
+            $stmt->bindValue(count($params)+1,$pagination['limit'],PDO::PARAM_INT); $stmt->bindValue(count($params)+2,$pagination['offset'],PDO::PARAM_INT); $stmt->execute();
+            $downloads=$stmt->fetchAll();
+            $summarySql='SELECT m.module_id,m.title,m.week_number,c.course_id,c.course_name,COUNT(d.download_id) AS download_count,COUNT(DISTINCT d.student_id) AS unique_students FROM modules m JOIN courses c ON c.course_id=m.course_id LEFT JOIN downloads d ON d.module_id=m.module_id WHERE c.instructor_id=?'.($courseId>0?' AND c.course_id=?':'').' GROUP BY m.module_id,m.title,m.week_number,c.course_id,c.course_name ORDER BY c.course_name,m.week_number';
+            $summary=$pdo->prepare($summarySql); $summary->execute($courseId>0?[(int)$user['user_id'],$courseId]:[(int)$user['user_id']]); $summaryRows=$summary->fetchAll();
+        } else {
+            $where='d.student_id=?'; $params=[(int)$user['user_id']];
+            if($courseId>0) { $where.=' AND c.course_id=?'; $params[]=$courseId; }
+            if($search!==''){ $where.=' AND (COALESCE(d.downloaded_filename,m.title) LIKE ? OR c.course_name LIKE ?)'; $like='%'.$search.'%'; array_push($params,$like,$like); }
+            $count=$pdo->prepare('SELECT COUNT(*) FROM downloads d JOIN modules m ON m.module_id=d.module_id JOIN courses c ON c.course_id=m.course_id WHERE '.$where); $count->execute($params); $total=(int)$count->fetchColumn();
+            $sql='SELECT d.download_id,d.module_id,COALESCE(d.downloaded_filename,m.title) AS title,m.title AS current_title,(COALESCE(d.downloaded_filename,m.title)<>m.title) AS is_older_version,m.week_number,c.course_id,c.course_name,DATE_FORMAT(d.downloaded_at,"%Y-%m-%d | %H:%i:%s") AS downloaded_at FROM downloads d JOIN modules m ON m.module_id=d.module_id JOIN courses c ON c.course_id=m.course_id WHERE '.$where.' ORDER BY '.$orderBy.' LIMIT ? OFFSET ?';
+            $stmt=$pdo->prepare($sql); foreach($params as $i=>$v)$stmt->bindValue($i+1,$v,is_int($v)?PDO::PARAM_INT:PDO::PARAM_STR); $stmt->bindValue(count($params)+1,$pagination['limit'],PDO::PARAM_INT);$stmt->bindValue(count($params)+2,$pagination['offset'],PDO::PARAM_INT);$stmt->execute();$downloads=$stmt->fetchAll();$summaryRows=[];
+        }
+        sendJson(['success'=>true,'downloads'=>$downloads,'summary'=>$summaryRows,'pagination'=>['page'=>$pagination['page'],'limit'=>$pagination['limit'],'total'=>$total,'total_pages'=>(int)ceil($total/$pagination['limit'])]]);
+    } catch(Throwable $e) { sendJson(['success'=>false,'message'=>'Could not load download records.'],500); }
+}
+header('Allow: GET'); sendJson(['success'=>false,'message'=>'Method not allowed.'],405);

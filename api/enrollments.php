@@ -1,5 +1,4 @@
 <?php
-
 declare(strict_types=1);
 
 require_once __DIR__ . '/_db.php';
@@ -7,290 +6,132 @@ require_once __DIR__ . '/_auth.php';
 require_once __DIR__ . '/_rules.php';
 
 header('Content-Type: application/json; charset=utf-8');
-
 startSession();
-
 $method = $_SERVER['REQUEST_METHOD'];
 
+// GET: instructors see students in their courses; students see courses they joined.
 if ($method === 'GET') {
-    // Retrieve enrollments. // --------------------------------------------------------------------------
     $user = requireLogin();
-
     $pagination = getPagination();
-
-    $page = $pagination['page'];
-    $limit = $pagination['limit'];
-    $offset = $pagination['offset'];
+    $courseId = isset($_GET['course_id']) && $_GET['course_id'] !== '' ? (int) $_GET['course_id'] : 0;
+    $search = trim((string) ($_GET['search'] ?? ''));
+    $like = '%' . $search . '%';
 
     try {
         $pdo = getDB();
 
         if ($user['role'] === 'instructor') {
-
             $sql = '
-                SELECT
-                    e.enrollment_id,
-                    e.student_id,
-                    u.name AS student_name,
-                    u.email AS student_email,
-                    e.course_id,
-                    c.course_name
+                SELECT e.enrollment_id, e.course_id, c.course_code, c.course_name,
+                       u.user_id AS student_id, u.name AS student_name,
+                       u.student_number, u.email,
+                       (SELECT COUNT(DISTINCT d.module_id) FROM downloads d JOIN modules dm ON dm.module_id=d.module_id WHERE d.student_id=u.user_id AND dm.course_id=c.course_id) AS downloaded_materials,
+                       (SELECT COUNT(*) FROM modules cm WHERE cm.course_id=c.course_id) AS total_materials,
+                       (SELECT DATE_FORMAT(MAX(d2.downloaded_at), "%Y-%m-%d | %H:%i:%s") FROM downloads d2 JOIN modules dm2 ON dm2.module_id=d2.module_id WHERE d2.student_id=u.user_id AND dm2.course_id=c.course_id) AS last_downloaded_at
                 FROM enrollments e
-                INNER JOIN users u
-                    ON e.student_id = u.user_id
-                INNER JOIN courses c
-                    ON e.course_id = c.course_id
-                WHERE c.instructor_id = ?
-                ORDER BY e.enrollment_id DESC
+                INNER JOIN courses c ON c.course_id = e.course_id
+                INNER JOIN users u ON u.user_id = e.student_id
+                WHERE c.instructor_id = ? AND (? = 0 OR c.course_id = ?)
+                  AND (u.name LIKE ? OR u.student_number LIKE ? OR u.email LIKE ?)
+                ORDER BY c.course_name, u.name
                 LIMIT ? OFFSET ?
             ';
-
-            $stmt = $pdo->prepare($sql);
-
-            $stmt->bindValue(1, $user['user_id'], PDO::PARAM_INT);
-            $stmt->bindValue(2, $limit, PDO::PARAM_INT);
-            $stmt->bindValue(3, $offset, PDO::PARAM_INT);
-
         } else {
-
             $sql = '
-                SELECT
-                    e.enrollment_id,
-                    e.student_id,
-                    e.course_id,
-                    c.course_name
+                SELECT e.enrollment_id, e.course_id, c.course_code, c.course_name
                 FROM enrollments e
-                INNER JOIN courses c
-                    ON e.course_id = c.course_id
-                WHERE e.student_id = ?
-                ORDER BY e.enrollment_id DESC
+                INNER JOIN courses c ON c.course_id = e.course_id
+                WHERE e.student_id = ? AND (? = 0 OR c.course_id = ?)
+                ORDER BY c.course_name
                 LIMIT ? OFFSET ?
             ';
-
-            $stmt = $pdo->prepare($sql);
-
-            $stmt->bindValue(1, $user['user_id'], PDO::PARAM_INT);
-            $stmt->bindValue(2, $limit, PDO::PARAM_INT);
-            $stmt->bindValue(3, $offset, PDO::PARAM_INT);
         }
 
-        $stmt->execute();
+        $statement = $pdo->prepare($sql);
+        $statement->bindValue(1, (int) $user['user_id'], PDO::PARAM_INT);
+        if ($user['role'] === 'instructor') {
+            $statement->bindValue(2, $courseId, PDO::PARAM_INT);
+            $statement->bindValue(3, $courseId, PDO::PARAM_INT);
+            $statement->bindValue(4, $like, PDO::PARAM_STR);
+            $statement->bindValue(5, $like, PDO::PARAM_STR);
+            $statement->bindValue(6, $like, PDO::PARAM_STR);
+            $statement->bindValue(7, $pagination['limit'], PDO::PARAM_INT);
+            $statement->bindValue(8, $pagination['offset'], PDO::PARAM_INT);
+        } else {
+            $statement->bindValue(2, $courseId, PDO::PARAM_INT);
+            $statement->bindValue(3, $courseId, PDO::PARAM_INT);
+            $statement->bindValue(4, $pagination['limit'], PDO::PARAM_INT);
+            $statement->bindValue(5, $pagination['offset'], PDO::PARAM_INT);
+        }
+        $statement->execute();
 
-        $enrollments = $stmt->fetchAll();
+        if ($user['role'] === 'instructor') {
+            $countStatement = $pdo->prepare('SELECT COUNT(*) FROM enrollments e JOIN courses c ON c.course_id=e.course_id JOIN users u ON u.user_id=e.student_id WHERE c.instructor_id=? AND (?=0 OR c.course_id=?) AND (u.name LIKE ? OR u.student_number LIKE ? OR u.email LIKE ?)');
+            $countStatement->execute([(int)$user['user_id'], $courseId, $courseId, $like, $like, $like]);
+        } else {
+            $countStatement = $pdo->prepare('SELECT COUNT(*) FROM enrollments e JOIN courses c ON c.course_id=e.course_id WHERE e.student_id=? AND (?=0 OR c.course_id=?)');
+            $countStatement->execute([(int)$user['user_id'], $courseId, $courseId]);
+        }
+        $total = (int) $countStatement->fetchColumn();
 
         sendJson([
             'success' => true,
-            'message' => 'Enrollments retrieved successfully.',
-            'pagination' => [
-                'page' => $page,
-                'limit' => $limit
-            ],
-            'enrollments' => $enrollments
-        ], 200);
-
+            'enrollments' => $statement->fetchAll(),
+            'pagination' => ['page' => $pagination['page'], 'limit' => $pagination['limit'], 'total' => $total, 'total_pages' => (int) ceil($total / $pagination['limit'])],
+        ]);
     } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to retrieve enrollments.'
-        ], 500);
+        sendJson(['success' => false, 'message' => 'Could not load enrollments.'], 500);
     }
+}
 
-
-} elseif ($method === 'POST') {
-    // Create an enrollment. // --------------------------------------------------------------------------
-    $user = requireRole('instructor');
-
+// POST: a student joins a course by entering the shareable course code.
+if ($method === 'POST') {
+    $user = requireRole('student');
     $input = getJsonInput();
-
-    requireFields($input, ['student_id', 'course_id']);
-
-    if (!isPositiveInteger($input['student_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid student ID.'
-        ], 400);
-    }
-
-    if (!isPositiveInteger($input['course_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid course ID.'
-        ], 400);
-    }
-
-    $studentId = (int) $input['student_id'];
-    $courseId = (int) $input['course_id'];
+    requireFields($input, ['course_code']);
+    $courseCode = strtoupper(trim((string) $input['course_code']));
 
     try {
         $pdo = getDB();
+        $courseStatement = $pdo->prepare('SELECT course_id FROM courses WHERE course_code = ?');
+        $courseStatement->execute([$courseCode]);
+        $course = $courseStatement->fetch();
 
-        // Check whether the selected user is a student.
-        $studentStmt = $pdo->prepare(
-            "SELECT user_id
-             FROM users
-             WHERE user_id = ? AND role = 'student'"
-        );
-
-        $studentStmt->execute([$studentId]);
-
-        if (!$studentStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Student not found.'
-            ], 404);
+        if (!$course) {
+            sendJson(['success' => false, 'message' => 'No course matches that code. Check the code and try again.'], 404);
         }
 
-        // Check whether the course belongs to this instructor.
-        $courseStmt = $pdo->prepare(
-            'SELECT course_id
-             FROM courses
-             WHERE course_id = ? AND instructor_id = ?'
+        $insertStatement = $pdo->prepare(
+            'INSERT INTO enrollments (student_id, course_id) VALUES (?, ?)'
         );
+        $insertStatement->execute([$user['user_id'], $course['course_id']]);
 
-        $courseStmt->execute([
-            $courseId,
-            $user['user_id']
-        ]);
-
-        if (!$courseStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Course not found.'
-            ], 404);
-        }
-
-        // Check for an existing enrollment.
-        $duplicateStmt = $pdo->prepare(
-            'SELECT enrollment_id
-             FROM enrollments
-             WHERE student_id = ? AND course_id = ?'
-        );
-
-        $duplicateStmt->execute([
-            $studentId,
-            $courseId
-        ]);
-
-        if ($duplicateStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Student is already enrolled in this course.'
-            ], 409);
-        }
-
-        // Create the enrollment.
-        $stmt = $pdo->prepare(
-            'INSERT INTO enrollments (student_id, course_id)
-             VALUES (?, ?)'
-        );
-
-        $stmt->execute([
-            $studentId,
-            $courseId
-        ]);
-
-        $enrollmentId = (int) $pdo->lastInsertId();
-
-        sendJson([
-            'success' => true,
-            'message' => 'Student enrolled successfully.',
-            'enrollment' => [
-                'enrollment_id' => $enrollmentId,
-                'student_id' => $studentId,
-                'course_id' => $courseId
-            ]
-        ], 201);
-
+        sendJson(['success' => true, 'message' => 'You joined the course successfully.'], 201);
     } catch (PDOException $e) {
         if ($e->getCode() === '23000') {
-            sendJson([
-                'success' => false,
-                'message' => 'This enrollment already exists or violates a database constraint.'
-            ], 409);
+            sendJson(['success' => false, 'message' => 'You are already enrolled in this course.'], 409);
         }
-
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to enroll student.'
-        ], 500);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to enroll student.'
-        ], 500);
+        sendJson(['success' => false, 'message' => 'Could not join the course.'], 500);
     }
+}
 
-
-} elseif ($method === 'DELETE') {
-    // Delete an enrollment.  // --------------------------------------------------------------------------
-    $user = requireRole('instructor');
-
+// DELETE: students may leave a course they joined.
+if ($method === 'DELETE') {
+    $user = requireRole('student');
     $input = getJsonInput();
-
     requireFields($input, ['enrollment_id']);
 
-    if (!isPositiveInteger($input['enrollment_id'])) {
-        sendJson([
-            'success' => false,
-            'message' => 'Invalid enrollment ID.'
-        ], 400);
+    $statement = getDB()->prepare(
+        'DELETE FROM enrollments WHERE enrollment_id = ? AND student_id = ?'
+    );
+    $statement->execute([(int) $input['enrollment_id'], $user['user_id']]);
+
+    if ($statement->rowCount() === 0) {
+        sendJson(['success' => false, 'message' => 'Enrollment not found.'], 404);
     }
 
-    $enrollmentId = (int) $input['enrollment_id'];
-
-    try {
-        $pdo = getDB();
-
-        // Verify that this enrollment belongs to the instructor's course.
-        $checkStmt = $pdo->prepare(
-            'SELECT e.enrollment_id
-             FROM enrollments e
-             INNER JOIN courses c
-                ON e.course_id = c.course_id
-             WHERE e.enrollment_id = ?
-             AND c.instructor_id = ?'
-        );
-
-        $checkStmt->execute([
-            $enrollmentId,
-            $user['user_id']
-        ]);
-
-        if (!$checkStmt->fetch()) {
-            sendJson([
-                'success' => false,
-                'message' => 'Enrollment not found.'
-            ], 404);
-        }
-
-        // Delete the enrollment.
-        $stmt = $pdo->prepare(
-            'DELETE FROM enrollments
-             WHERE enrollment_id = ?'
-        );
-
-        $stmt->execute([$enrollmentId]);
-
-        sendJson([
-            'success' => true,
-            'message' => 'Enrollment removed successfully.'
-        ], 200);
-
-    } catch (Throwable $e) {
-        sendJson([
-            'success' => false,
-            'message' => 'Failed to remove enrollment.'
-        ], 500);
-    }
-
-
-} else {
-
-    header('Allow: GET, POST, DELETE');
-
-    sendJson([
-        'success' => false,
-        'message' => 'Method not allowed.'
-    ], 405);
+    sendJson(['success' => true, 'message' => 'You left the course.']);
 }
+
+header('Allow: GET, POST, DELETE');
+sendJson(['success' => false, 'message' => 'Method not allowed.'], 405);
