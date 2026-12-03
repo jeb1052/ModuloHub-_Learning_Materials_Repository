@@ -105,7 +105,7 @@ export default function ModuleList({
                             }}
                         >
                             {module.has_downloaded
-                                ? "Already downloaded · Download again?"
+                                ? "Already downloaded · Download again"
                                 : "Download"}
                         </button>
 
