@@ -127,7 +127,9 @@ function isValidLength(
     int $minLength,
     int $maxLength
 ): bool {
-    $length = mb_strlen(trim($value));
+    // Shared hosting may not enable mbstring; fall back to strlen so this helper
+    // does not crash the whole API with an undefined-function fatal error.
+    $length = function_exists('mb_strlen') ? mb_strlen(trim($value)) : strlen(trim($value));
 
     return $length >= $minLength && $length <= $maxLength;
 }

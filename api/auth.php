@@ -23,7 +23,7 @@ if($method==='POST'){
             'success' => false,
             'message' => 'Login failed because of a server errorr.'
         ], 500);}
-        }
+}
 
 if($method==='GET'){$u=getCurrentUser();if(!$u)sendJson(['success'=>false,'message'=>'Not logged in.'],401);sendJson(['success'=>true,'user'=>$u]);}
 if($method==='DELETE'){requireLogin();$_SESSION=[];if(ini_get('session.use_cookies')){$p=session_get_cookie_params();setcookie(session_name(),'',time()-42000,$p['path'],$p['domain'],$p['secure'],$p['httponly']);}session_destroy();sendJson(['success'=>true,'message'=>'Logged out.']);}

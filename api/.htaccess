@@ -1,0 +1,6 @@
+# Apache API folder hardening. PHP endpoints remain accessible, but config and
+# hidden files cannot be downloaded directly. Options -Indexes prevents listings.
+Options -Indexes
+<FilesMatch "^(config\.local.*\.php|\..*)$">
+    Require all denied
+</FilesMatch>
