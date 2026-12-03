@@ -4,77 +4,13 @@
  * These CSS selectors style those elements. CSS never sends requests; api.js handles server calls.
  * Media queries near the relevant sections adjust the same interface for smaller screens.
  */
-/*
- * HOW TO FIND AND CHANGE COLORS (PANELIST QUICK GUIDE)
- * --------------------------------------------------
- * 1) Open this file: frontend/src/styles/App.css. It is imported by src/main.jsx.
- * 2) Press Ctrl+F and search the class name listed below. The className in JSX must
- *    match the selector here (example: className="sidebar" -> .sidebar).
- * 3) Change the CSS value after the property name. For a background use background or
- *    background-color; for text use color; for outlines use border or box-shadow.
- * 4) Save and refresh the browser. If the page is built for hosting, run npm run build again.
- *
- * GLOBAL COLOR VARIABLES — change these first for broad theme changes:
- *   --blue       Main brand/action blue (buttons, highlights where the variable is used).
- *   --blue-dark  Darker blue used for hover/pressed states.
- *   --ink        Main dark text color.
- *   --muted      Secondary/helper text color.
- *   --line       Light borders and separators.
- *   --surface    White card/panel surface.
- *   NOTE: Some older selectors use literal hex colors instead of variables. Changing a
- *   variable only changes selectors that actually reference var(--variable).
- *
- * SELECTOR DIRECTORY — search these names to find the matching interface part:
- *   .app-shell                 Overall logged-in application wrapper.
- *   .sidebar, .nav-link        Left navigation panel and its menu items.
- *   .brand, .brand-mark        ModuloHub logo/name in the navigation and login areas.
- *   .topbar, .topbar-title     Header bar and its page title.
- *   .search-box                Search input in the header.
- *   .main-area, .page-content  Main content region and page padding.
- *   .welcome-banner            Dashboard welcome panel.
- *   .stats-grid, .stat-card    Dashboard statistic cards.
- *   .course-grid, .course-card Course card layout and individual course cards.
- *   .course-cover              Colored upper/cover area of a course card.
- *   .course-cover.blue         Blue course-cover palette. Also .purple, .teal, .orange.
- *   .course-name               Course title below the cover.
- *   .module-list, .module-row  Module list container and one module row.
- *   .module-course-label       Course name shown under a module's title.
- *   .file-icon                 File-type icon container.
- *   .button                    Shared button shape/type; .button-primary is the main blue button.
- *   .button-light              Light/secondary button.
- *   .text-action               Text-style action links/buttons.
- *   .modal-backdrop, .modal    Dimmed overlay and popup dialog.
- *   .field-label               Labels used above form fields.
- *   .alert, .global-error      Form/API error message areas.
- *   .toast                     Temporary success/information notification.
- *   .login-screen              Whole login screen.
- *   .login-panel               Login form panel.
- *   .login-art                 Decorative panel beside the login form.
- *   .demo-accounts             Demo account information panel on login.
- *   .notification-item         One notification row/card.
- *   .instructor-dashboard      Instructor dashboard-specific styling scope.
- *   @media                     Responsive rules; these change layout at smaller widths.
- *
- * COLOR CHANGE EXAMPLES:
- *   Change all main blue actions: edit --blue above (and --blue-dark for hover).
- *   Change sidebar background: find .sidebar and edit its background property.
- *   Change course cover colors: find .course-cover.blue / .purple / .teal / .orange.
- *   Change login right-side panel: find .login-art and edit its background/gradient.
- *   Change ordinary page background: edit body background (or the :root background).
- *   Change error color: search .alert-error or .global-error.
- *
- * IMPORTANT: A selector beginning with a dot is a CSS class. In JSX, className="x"
- * connects to .x here. A selector such as .parent .child means the child class is styled
- * only when it appears inside an element with the parent class.
- */
-
 /* PAGE AND COMPONENT STYLES
  * Additional styles for ModuloHub screens and reusable UI pieces.
  * CSS controls appearance; it does not perform application logic or communicate with PHP.
  */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 :root {
-    font-family: 'DM Sans', sans-serif;
+    font-family:'DM Sans',sans-serif;
     color:#202534;
     background:#f7f9fc;
     font-synthesis:none;
@@ -104,7 +40,6 @@ button:disabled {
     opacity:.65;
     cursor:wait
 }
-/* SECTION 1 — APPLICATION FRAME: overall shell, sidebar, navigation, header and content area. */
 .app-shell {
     min-height:100vh
 }
@@ -297,7 +232,6 @@ button:disabled {
     padding:32px 38px 20px;
     margin:0 auto
 }
-/* SECTION 2 — DASHBOARD: welcome banner, summary statistics and dashboard sections. */
 .welcome-banner {
     min-height:176px;
     border-radius:17px;
@@ -430,7 +364,6 @@ button:disabled {
     padding:8px 11px;
     font-size:10px
 }
-/* SECTION 3 — COURSES: course grid, course cards, covers, names and course actions. */
 .course-grid {
     display:grid;
     grid-template-columns:repeat(3,minmax(0,1fr));
@@ -545,7 +478,6 @@ button:disabled {
 .danger-text {
     color:#d45a5a!important
 }
-/* SECTION 4 — FILTERS AND MODULES: filters, module rows, file icons and module actions. */
 .filter-row {
     display:flex;
     justify-content:space-between;
@@ -683,7 +615,6 @@ button:disabled {
     color:var(--muted);
     margin:0 0 15px
 }
-/* SECTION 5 — TABLES AND FORM HELPERS: scrollable tables, badges, labels and helper text. */
 .table-scroll {
     overflow-x:auto
 }
@@ -771,7 +702,6 @@ td strong {
     color:inherit;
     font-size:17px
 }
-/* SECTION 6 — POPUPS: modal overlay, dialog surface, modal heading, body and footer. */
 .modal-backdrop {
     position:fixed;
     inset:0;
@@ -847,7 +777,6 @@ td strong {
     color:#b3443e;
     border:1px solid #f5d5d2
 }
-/* SECTION 7 — LOGIN: login layout, form fields, artwork and demo account display. */
 .login-screen {
     min-height:100vh;
     display:grid;
@@ -987,7 +916,6 @@ td strong {
         padding-right:25px
     }
 }
-/* SECTION 9 — RESPONSIVE LAYOUT: phone/tablet adjustments. */
 @media(max-width:760px) {
     .sidebar {
         display:none
@@ -2734,7 +2662,6 @@ body {
     margin:12px clamp(18px,3vw,42px);
     border-radius:12px
 }
-/* SECTION 8 — RESPONSIVE LAYOUT: tablet/smaller desktop adjustments. */
 @media(max-width:1000px) {
     .dashboard-stats {
         grid-template-columns:repeat(2,minmax(0,1fr))
@@ -3375,7 +3302,6 @@ body {
     transition:outline .2s,background .2s
 }
 /* Dashboard teaser cards and compact per-course activity preview. */
-/* SECTION 10 — INSTRUCTOR DASHBOARD: instructor statistics, course cards and roster visuals. */
 .instructor-dashboard .dashboard-stats {
     grid-template-columns:repeat(3,minmax(0,1fr));
 }
@@ -3507,7 +3433,6 @@ body {
 
 
 /* MODULO HUB UI UPDATE: show the complete course name on course covers. */
-/* SECTION 11 — RECENT UI CHANGES: full course names on covers and course labels on modules. */
 .course-card-clean .cover-course-name,
 .course-cover .cover-course-name {
     position: relative;
