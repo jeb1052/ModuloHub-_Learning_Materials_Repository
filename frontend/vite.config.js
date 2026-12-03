@@ -1,3 +1,6 @@
+// Vite is only the FRONTEND development/build tool. It does not run PHP.
+// The proxy below is LOCALHOST-ONLY: it forwards browser /api requests to XAMPP.
+// On deployment, the built frontend talks directly to the /api folder on the same domain.
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'

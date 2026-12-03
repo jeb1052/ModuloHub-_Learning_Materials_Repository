@@ -1,3 +1,10 @@
+// FRONTEND -> BACKEND CONNECTION POINT.
+// React pages import the api object below instead of writing fetch() everywhere.
+// API_BASE is a relative URL: on the deployed site /api means this same domain's
+// PHP folder. In local development, vite.config.js proxies /api to XAMPP.
+// credentials: "include" sends the PHP session cookie so the API knows who logged in.
+// JSON requests set Content-Type; FormData uploads do NOT set it manually because
+// the browser must add the multipart boundary for PHP's $_FILES to work.
 const API_BASE = "/api";
 async function request(endpoint, options = {}) {
   const isForm = options.body instanceof FormData;
