@@ -1,3 +1,5 @@
+# BACKEND ACCESS RULES: keep directory listings disabled and block direct requests for local config/hidden files.
+# PHP endpoint files remain reachable by the frontend through /api/*.php.
 # Apache API folder hardening. PHP endpoints remain accessible, but config and
 # hidden files cannot be downloaded directly. Options -Indexes prevents listings.
 Options -Indexes

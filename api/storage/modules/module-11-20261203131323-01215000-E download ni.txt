@@ -1,0 +1,18 @@
+Xampp
+SQL
+MariaDB
+VS code
+Php
+Node Js
+Autoclicker
+Git
+Cisco?
+CentOS 9
+
+
+Android Studio
+ExpoGo
+Tailwind CSS Intellisense
+ES7 + React/Redux/React-Native snippets
+Laravel
+Nodejs

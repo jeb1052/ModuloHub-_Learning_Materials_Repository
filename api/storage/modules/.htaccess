@@ -1,1 +1,2 @@
+# UPLOAD STORAGE RULES: uploaded materials must be delivered through the authorized downloads.php endpoint, not browsed directly.
 Require all denied

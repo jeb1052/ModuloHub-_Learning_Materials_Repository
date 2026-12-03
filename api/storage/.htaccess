@@ -1,3 +1,4 @@
+# FILE STORAGE RULES: prevent Apache from listing uploaded files. Downloads should pass through downloads.php, which checks permissions.
 # never serve local config or hidden files
 <FilesMatch "^(config\.local.*\.php|\..*)$">
     Require all denied

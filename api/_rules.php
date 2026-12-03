@@ -1,6 +1,26 @@
 <?php
+/**
+ * FILE GUIDE — SHARED API INPUT/OUTPUT RULES
+ *
+ * Every endpoint needs predictable input and output. This file contains reusable helpers so each
+ * endpoint does not have to repeat JSON parsing, required-field checks, pagination, and JSON output.
+ *
+ * getJsonInput() reads the JSON body created by JSON.stringify() in frontend/src/api.js.
+ * requireFields() checks that expected values were supplied. getPagination() safely limits list size.
+ * sendJson() sets the HTTP status and returns JSON that api.js parses back into JavaScript.
+ *
+ * These helpers validate request shape; each endpoint must still enforce ownership, role, and business
+ * rules before changing records. Validation in React is helpful for users but is not security.
+ */
+
 // 1 --------------------------------------------------------------------------
 declare(strict_types=1);
+
+/* SHARED API RULES AND RESPONSE HELPERS
+ * These functions parse JSON, validate input, and return JSON responses consistently.
+ * An endpoint calls these helpers before trusting user input or writing to the database.
+ * This is server-side PHP; React does not import this file.
+ */
 
 function sendJson(array $data, int $statusCode = 200): void
 {

@@ -1,3 +1,12 @@
+-- DATABASE STRUCTURE GUIDE — BACKEND STORAGE
+-- This file defines the tables PHP endpoints use through _db.php and PDO.
+-- users stores login identities and password hashes; courses stores instructor-owned courses;
+-- enrollments connects students to courses; modules stores learning-material metadata and disk paths;
+-- downloads records student activity; notifications stores messages shown in the React notification page.
+-- Foreign keys connect related records and help MySQL maintain valid relationships.
+-- IMPORTANT: this is a RESET script. The DROP TABLE statements below delete existing table data.
+-- Back up first. For adding demo users to an existing database, run database/seed-demo-accounts.sql instead.
+
 -- MODULOHUB DATABASE RESET
 -- Importing this file DROPS and recreates the ModuloHub tables below.
 -- Export/backup your existing database first if you need to keep its records.
@@ -82,17 +91,21 @@ CREATE TABLE notifications (
   CONSTRAINT fk_notifications_course FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Classroom demo accounts. All five use password: 123456789
--- Students can sign in using either their email address or student ID number.
--- Instructor accounts must sign in using their email address.
+-- CLASSROOM DEMO ACCOUNTS
+-- These are evaluation-only accounts. They are inserted when this SQL file is imported.
+-- Student accounts use student@12#; instructor accounts use instructor@12#.
+-- The values below are PASSWORD_HASH() outputs, not plain-text passwords.
+-- Students may sign in with either email OR student_number; instructors use email.
 INSERT INTO users (user_id,name,email,password_hash,role,student_number) VALUES
-(1,'Juan Instructor','instructor@gmail.com','$2y$12$udK3JprSGMTJdAQAQowQKOuuFLmgvs/01fX9RhhjyTAH4t8.5sAtW','instructor',NULL),
--- (2,'Maria Instructor 1','instructor1@gmail.com','$2y$12$udK3JprSGMTJdAQAQowQKOuuFLmgvs/01fX9RhhjyTAH4t8.5sAtW','instructor',NULL),
-(2,'Jeb Student','student@gmail.com','$2y$12$udK3JprSGMTJdAQAQowQKOuuFLmgvs/01fX9RhhjyTAH4t8.5sAtW','student','2024-1-06084');
--- (4,'Kerwin Student 1','student1@gmail.com','$2y$12$udK3JprSGMTJdAQAQowQKOuuFLmgvs/01fX9RhhjyTAH4t8.5sAtW','student','2024-1-12345'),
--- (5,'Bobet Student 2','student2@gmail.com','$2y$12$udK3JprSGMTJdAQAQowQKOuuFLmgvs/01fX9RhhjyTAH4t8.5sAtW','student','2024-1-54321');
+(1,'Demo Instructor','instructor@gmail.com','$2y$12$VY2CLk6yLTJW.16lonbNn.XIDo.uafxspzAu7k6ApsW.eLoz/xflq','instructor',NULL),
+(2,'Maria Instructor 1','instructor1@gmail.com','$2y$12$VY2CLk6yLTJW.16lonbNn.XIDo.uafxspzAu7k6ApsW.eLoz/xflq','instructor',NULL),
+(3,'Demo Student','student@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-06084'),
+(4,'Kerwin Student 1','student1@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-12345'),
+(5,'Bobet Student 2','student2@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-54321');
 
 INSERT INTO courses (course_id,course_code,course_name,description,instructor_id) VALUES
 (1,'MH-DEMO01','Introduction to ModuloHub','A sample course for testing course discovery and self-enrollment.',1);
 
-
+-- A small sample text file is included at api/storage/modules/modulohub-welcome.txt.
+INSERT INTO modules (module_id,course_id,title,week_number,file_path) VALUES
+(1,1,'Welcome to ModuloHub.txt',1,'storage/modules/modulohub-welcome.txt');

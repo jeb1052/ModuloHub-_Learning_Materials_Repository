@@ -1,5 +1,23 @@
 <?php
 /**
+ * FILE GUIDE — DATABASE CONNECTION (BACKEND)
+ *
+ * React never connects to MySQL directly. The browser calls an endpoint such as auth.php.
+ * That endpoint includes this file and calls getDB(). getDB() loads private credentials and creates
+ * a PDO connection. The endpoint then prepares SQL, sends it to MySQL, and returns JSON.
+ *
+ * CONFIGURATION ORDER:
+ * 1. Private hosting config.php outside the public project folder.
+ * 2. DB_HOST / DB_NAME / DB_USER / DB_PASS environment variables.
+ * 3. api/config.local.php for local development only.
+ *
+ * normalizeDatabaseConfig() accepts the project's names and the instructor template's db_* names.
+ * getDB() uses a static variable so the same PHP request reuses its PDO connection.
+ * Prepared statements in endpoint files keep user-provided values separate from SQL instructions.
+ * The exception handler logs technical details privately and returns a safe JSON error to the browser.
+ */
+
+/**
  * DATABASE CONNECTION — shared by every PHP endpoint.
  *
  * FRONTEND -> API -> DATABASE:
@@ -18,6 +36,13 @@
  */
 
 declare(strict_types=1);
+
+/* DATABASE CONNECTION LAYER
+ * API endpoints include this file and call getDB() whenever they need MySQL.
+ * getDB() creates a PDO connection and reuses it during the current PHP request.
+ * Credentials come from the host config.php or environment variables; local development can use config.local.php.
+ * React must never contain database credentials. Only server-side PHP talks to MySQL.
+ */
 
 function loadDatabaseConfig(): array
 {
