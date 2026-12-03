@@ -146,7 +146,7 @@ if ($method === 'POST')  {
     if (!isPositiveInteger($courseId) || !isPositiveInteger($weekNumber)) sendJson(['success'=>false, 'message'=>'Choose a course and enter a valid week number.'], 400);
     if (!isset($_FILES['files']) && !isset($_FILES['file'])) sendJson(['success'=>false, 'message'=>'Select at least one material file.'], 400);
     try  {
-        $pdo = getDB();
+        $pdo = getDB(); 
         $courseCheck = $pdo->prepare('SELECT course_id FROM courses WHERE course_id=? AND instructor_id=?');
         $courseCheck->execute([$courseId, $user['user_id']]);
         if (!$courseCheck->fetch()) sendJson(['success'=>false, 'message'=>'Course not found.'], 404);

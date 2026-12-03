@@ -1,5 +1,5 @@
 <?php
-/**
+/*
  * FILE: api/auth.php
  * PURPOSE: Login, check the current login session, and log out.
  *
