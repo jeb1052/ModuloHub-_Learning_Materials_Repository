@@ -477,6 +477,7 @@ export default function App() {
         return <Login onLogin={login} onRegister={register} busy={loginBusy} error={error}/>;
     return <div className="app-shell">
     <Sidebar page={visiblePage} setPage={navigatePage} user={user} onLogout={logout} notificationCount={studentNotifications}/>
+    
     <main className="main-area">
       <Topbar title={titles[visiblePage] || "Home"} user={user} onLogout={logout} notificationCount={studentNotifications} onNotifications={() => navigatePage("notifications")}/>
       {notice && <div className="toast">{notice}</div>}
@@ -487,8 +488,45 @@ export default function App() {
       {visiblePage === "materials" && user.role === "instructor" && <Materials user={user} courses={courses} onUpload={() => openModuleModal()} onDownload={downloadModule} onEdit={openModuleModal} onDelete={deleteModule} refreshKey={dataVersion}/>}
       {visiblePage === "history" && user.role === "student" && <History user={user} downloads={downloads}/>}
       {visiblePage === "monitor" && user.role === "instructor" && <History user={user} courses={courses}/>}
-      {visiblePage === "notifications" && user.role === "student" && <div className="page-content"><div className="section-heading"><div><h2>Notifications</h2><p>Recent material updates from your instructors.</p></div><button className="button button-light" onClick={() => loadData()}>Refresh</button></div>{notifications.length ? <div className="notification-list">{notifications.map(n => <button type="button" className={`notification-item ${Number(n.is_read) === 0 ? "unread" : "read"}`} key={n.notification_id} onClick={() => openNotification(n)}><span className="notification-dot"/><div><strong>{n.message}</strong><small>{n.course_name || "Course"} · {n.created_at}</small></div><span className="notification-open">{Number(n.is_read) === 0 ? "View update" : "Open material"} →</span></button>)}</div> : <div className="empty-state"><h3>No notifications</h3><p>Course material updates from your instructors will appear here.</p></div>}</div>}
+      
+      {visiblePage === "notifications" && user.role === "student" && 
+            <div className="page-content">
+                <div className="section-heading">
+                    <div>
+                        <h2>Notifications</h2>
+                        <p>Recent material updates from your instructors.</p>
+                    </div>
+
+                    {/* <button className="button button-light" onClick={() => loadData()}>Refresh</button> */}
+                </div>
+                    
+            {notifications.length ? 
+                <div className="notification-list">{notifications.map(n => 
+                    <button 
+                        type="button" 
+                        className={`notification-item ${Number(n.is_read) === 0 ? "unread" : "read"}`} 
+                        key={n.notification_id} onClick={() => openNotification(n)}>
+                        
+                        <span className="notification-dot"/>
+                        
+                            <div>
+                                <strong>{n.message}</strong>
+                                <small>{n.course_name || "Course"} · {n.created_at}</small>
+                            </div>
+                            
+                            <span className="notification-open">{Number(n.is_read) === 0 ? "View update" : "Open material"} →</span>
+                    </button>)} 
+                </div> : 
+                <div className="empty-state">
+                    <h1>📭</h1>
+                    <h3>No notifications</h3>
+                    <p>Course material updates from your instructors will appear here.</p>
+                </div>
+            }
+            </div>
+      }
     </main>
+
     <Sidebar mobile page={visiblePage} setPage={navigatePage} user={user} onLogout={logout} notificationCount={studentNotifications}/>
     {modal && <Modal title={modal.type === "course" ? (modal.record ? "Edit course" : "Create a course") : modal.record ? "Replace module file" : "Upload modules"} onClose={() => setModal(null)} onSubmit={submitModal} busy={busy} submitLabel={modal.type === "module" ? (modal.record ? "Replace file" : `Upload ${modal.files.length} file${modal.files.length === 1 ? "" : "s"}`) : "Save changes"}>
       {error && <div className="alert alert-error">{error}</div>}

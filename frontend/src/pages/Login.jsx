@@ -115,30 +115,30 @@ export default function Login({ onLogin, onRegister, busy, error }) {
             id: "2024-1-06084",
             password: "student@12#",
         },
-        {
-            role: "Student",
-            email: "student1@gmail.com",
-            id: "2024-1-12345",
-            password: "student@12#",
-        },
-        {
-            role: "Student",
-            email: "student2@gmail.com",
-            id: "2024-1-54321",
-            password: "student@12#",
-        },
+        // {
+        //     role: "Student",
+        //     email: "student1@gmail.com",
+        //     id: "2024-1-12345",
+        //     password: "student@12#",
+        // },
+        // {
+        //     role: "Student",
+        //     email: "student2@gmail.com",
+        //     id: "2024-1-54321",
+        //     password: "student@12#",
+        // },
         {
             role: "Instructor",
             email: "instructor@gmail.com",
             id: "Email login only",
             password: "instructor@12#",
         },
-        {
-            role: "Instructor",
-            email: "instructor1@gmail.com",
-            id: "Email login only",
-            password: "instructor@12#",
-        },
+        // {
+        //     role: "Instructor",
+        //     email: "instructor1@gmail.com",
+        //     id: "Email login only",
+        //     password: "instructor@12#",
+        // },
     ];
 
     // JSX below describes what the browser should display.
