@@ -51,7 +51,7 @@ function validateModuleUpload(array $file): string
     'txt' => ['text/plain'], 
     'zip' => ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'], 
     'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 
-    'gif' => ['image/gif'], 'webp' => ['image/webp'], 
+    // 'gif' => ['image/gif'], 'webp' => ['image/webp'], 
     ];
     if (!in_array($mime, $allowedMime[$extension], true))  {
         sendJson(['success' => false, 'message' => 'File contents do not match the selected extension.'], 400);

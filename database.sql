@@ -98,10 +98,10 @@ CREATE TABLE notifications (
 -- Students may sign in with either email OR student_number; instructors use email.
 INSERT INTO users (user_id,name,email,password_hash,role,student_number) VALUES
 (1,'Demo Instructor','instructor@gmail.com','$2y$12$VY2CLk6yLTJW.16lonbNn.XIDo.uafxspzAu7k6ApsW.eLoz/xflq','instructor',NULL),
-(2,'Maria Instructor 1','instructor1@gmail.com','$2y$12$VY2CLk6yLTJW.16lonbNn.XIDo.uafxspzAu7k6ApsW.eLoz/xflq','instructor',NULL),
-(3,'Demo Student','student@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-06084'),
-(4,'Kerwin Student 1','student1@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-12345'),
-(5,'Bobet Student 2','student2@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-54321');
+-- (2,'Maria Instructor 1','instructor1@gmail.com','$2y$12$VY2CLk6yLTJW.16lonbNn.XIDo.uafxspzAu7k6ApsW.eLoz/xflq','instructor',NULL),
+(2,'Demo Student','student@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-06084');
+-- (4,'Kerwin Student 1','student1@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-12345'),
+-- (5,'Bobet Student 2','student2@gmail.com','$2y$12$yiFNXwmxiXhZOu6OA73Eturk7LXSZa3JbwNNV80x75Fvsg0qAYMiW','student','2024-1-54321');
 
 INSERT INTO courses (course_id,course_code,course_name,description,instructor_id) VALUES
 (1,'MH-DEMO01','Introduction to ModuloHub','A sample course for testing course discovery and self-enrollment.',1);
